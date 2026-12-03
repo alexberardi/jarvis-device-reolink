@@ -1,0 +1,38 @@
+name: "reolink"
+display_name: "Reolink cameras"
+description: "Live view of Reolink cameras and doorbells on your network, in the Jarvis app. Talks to the cameras directly over your LAN (no Reolink cloud)."
+version: "0.1.0"
+min_jarvis_version: "0.9.0"
+license: Apache-2.0
+author:
+  github: "alexberardi"
+categories: ["smart-home", "security"]
+platforms: ["darwin", "linux"]
+keywords: ["reolink", "camera", "doorbell", "rtsp", "nvr"]
+
+components:
+  - type: device_protocol
+    name: reolink
+    path: device_families/reolink/protocol.py
+
+packages:
+  # The library Home Assistant's Reolink integration uses; needs Python >= 3.11.
+  - name: reolink-aio
+    version: "0.23.2"
+
+secrets:
+  - key: REOLINK_HOSTS
+    scope: integration
+    value_type: string
+    description: "Camera or NVR addresses on your network, comma-separated (e.g. 192.168.1.50, 192.168.1.51)"
+    is_sensitive: false
+  - key: REOLINK_USERNAME
+    scope: integration
+    value_type: string
+    description: "A Reolink user for Jarvis (a view-only Guest user is enough)"
+    is_sensitive: false
+  - key: REOLINK_PASSWORD
+    scope: integration
+    value_type: string
+    description: "That user's password"
+    is_sensitive: true
