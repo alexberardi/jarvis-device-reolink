@@ -304,8 +304,15 @@ Battery-powered Reolink cameras have no RTSP stream, so they have no live view h
         if where is None:
             return None
         addr, ch = where
-        async with _Session(addr, user, password) as h:
-            return await h.get_snapshot(ch)
+        # A doorbell press waits on this: ask for the picture straight after the login that send()
+        # does, without get_host_data's full state read (1.4 s of the 3 s on a D340W).
+        h = _host(addr, user, password)
+        try:
+            jpeg = await h.send([{}], {"cmd": "Snap", "channel": ch, "snapType": "main"},
+                                expected_response_type="image/jpeg")
+        finally:
+            await _close(h)
+        return jpeg if isinstance(jpeg, bytes) and jpeg[:2] == b"\xff\xd8" else None
 
     async def watch_events(self) -> AsyncIterator[Any]:
         hosts, user, password = _secrets()
