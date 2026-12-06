@@ -44,9 +44,56 @@ class FakeHost:
     def camera_online(self, ch):
         return self._online[ch]
 
+    # Camera abilities and events: .50 is a doorbell with person detection.
+    def is_doorbell(self, ch):
+        return not self.is_nvr
+
+    def supported(self, ch, cap):
+        return cap == "two_way_audio" and not self.is_nvr
+
+    def ai_supported_types(self, ch):
+        return ["people", "vehicle"] if not self.is_nvr else []
+
+    visitor = motion = person = False
+
+    def visitor_detected(self, ch):
+        return self.visitor
+
+    def motion_detected(self, ch):
+        return self.motion
+
+    def ai_detected(self, ch, t):
+        return self.person if t == "people" else False
+
+    async def get_snapshot(self, ch, stream=None):
+        return b"\xff\xd8" + self.addr.encode()
+
     async def get_rtsp_stream_source(self, ch, stream=None):
         assert stream == "main"
         return f"rtsp://jarvis:pw@{self.addr}:554/h264Preview_{ch + 1:02d}_main"
+
+
+class FakeBaichuan:
+    def __init__(self):
+        self.callbacks, self.subscribed = {}, False
+
+    def register_callback(self, cid, cb, cmd_id=None, channel=None):
+        self.callbacks[cid] = cb
+
+    def unregister_callback(self, cid):
+        self.callbacks.pop(cid, None)
+
+    async def subscribe_events(self):
+        self.subscribed = True
+
+    async def check_subscribe_events(self):
+        pass
+
+    async def unsubscribe_events(self):
+        self.subscribed = False
+
+
+FakeHost.baichuan = None
 
 
 @pytest.fixture(autouse=True)
@@ -95,3 +142,59 @@ def test_live_stream_is_the_main_rtsp_stream():
 def test_controls_are_refused():
     r = asyncio.run(reo.ReolinkProtocol().control(_dev("10.0.0.50#0"), "turn_on"))
     assert not r.success
+
+
+def test_scan_reports_camera_capabilities():
+    p = reo.ReolinkProtocol()
+    door, drive, _ = asyncio.run(p.discover())
+    assert p.camera_capabilities(door).to_dict() == {
+        "doorbell": True, "talk": True, "snapshot": True, "chime_mute": False,
+        "events": ["motion", "offline", "online", "person", "ring", "vehicle"]}
+    assert p.camera_capabilities(drive).doorbell is False
+    assert p.camera_capabilities(_dev("10.0.0.50#0")).snapshot  # not from a scan: the plain camera
+
+
+def test_snapshot():
+    assert asyncio.run(reo.ReolinkProtocol().get_snapshot(_dev("10.0.0.50#0"))) == b"\xff\xd810.0.0.50"
+    assert asyncio.run(reo.ReolinkProtocol().get_snapshot(_dev(None))) is None
+
+
+def test_rising_edges_only():
+    assert reo._rising({"ring": False, "motion": True}, {"ring": True, "motion": True}) == ["ring"]
+    assert reo._rising({"ring": True}, {"ring": True}) == []
+
+
+def test_watch_events_reports_presses_and_detections_once(monkeypatch):
+    """A press and a person arrive as pushes: one event each, however many pushes repeat the state;
+    the session is subscribed while watched and logged out when the watcher stops."""
+    monkeypatch.setattr(reo._storage, "get_secret", lambda k: {**SECRETS, "REOLINK_HOSTS": "10.0.0.50"}.get(k))
+    made = []
+
+    def host(addr, user, password):
+        h = FakeHost(addr, user, password)
+        h.baichuan = FakeBaichuan()
+        made.append(h)
+        return h
+
+    monkeypatch.setattr(reo, "_host", host)
+    monkeypatch.setattr(reo, "_reachable", lambda addr: asyncio.sleep(0, True))
+
+    async def run():
+        gen = reo.ReolinkProtocol().watch_events()
+        first = asyncio.ensure_future(gen.__anext__())
+        while not (made and made[0].baichuan.subscribed):
+            await asyncio.sleep(0)
+        h, push = made[0], made[0].baichuan.callbacks["jarvis-0"]
+        h.visitor = True
+        push(); push()  # the camera repeats the state: still one press
+        ring = await first
+        h.visitor, h.person = False, True
+        push()
+        person = await gen.__anext__()
+        await gen.aclose()
+        return h, ring, person
+
+    h, ring, person = asyncio.run(run())
+    assert (ring.kind, ring.entity_id) == ("ring", "camera.reolink_95270000abcd_0")
+    assert person.kind == "person"
+    assert not h.baichuan.subscribed and FakeHost.logouts == 1 and not h.baichuan.callbacks
