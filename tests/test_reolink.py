@@ -65,7 +65,8 @@ class FakeHost:
     def ai_detected(self, ch, t):
         return self.person if t == "people" else False
 
-    async def get_snapshot(self, ch, stream=None):
+    async def send(self, body, param, expected_response_type="json"):
+        assert param == {"cmd": "Snap", "channel": 0, "snapType": "main"} and expected_response_type == "image/jpeg"
         return b"\xff\xd8" + self.addr.encode()
 
     async def get_rtsp_stream_source(self, ch, stream=None):
@@ -154,8 +155,13 @@ def test_scan_reports_camera_capabilities():
     assert p.camera_capabilities(_dev("10.0.0.50#0")).snapshot  # not from a scan: the plain camera
 
 
-def test_snapshot():
+def test_snapshot_without_reading_the_whole_camera(monkeypatch):
+    async def slow(self):
+        raise AssertionError("a snapshot mustn't read the whole camera (get_host_data)")
+
+    monkeypatch.setattr(FakeHost, "get_host_data", slow)
     assert asyncio.run(reo.ReolinkProtocol().get_snapshot(_dev("10.0.0.50#0"))) == b"\xff\xd810.0.0.50"
+    assert FakeHost.logouts == 1  # the session is logged out
     assert asyncio.run(reo.ReolinkProtocol().get_snapshot(_dev(None))) is None
 
 
