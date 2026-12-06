@@ -9,9 +9,16 @@ live view in the Jarvis app, straight from the camera over your network (no Reol
   (each NVR channel becomes its own camera).
 - **Live view:** opening a camera in the app plays its main RTSP stream.
 - **Online state** for each camera.
+- **Events** (on nodes with SDK 0.22+): doorbell presses, motion, and the camera's own person,
+  vehicle, animal and package detections, pushed by the camera over its Baichuan port (9000)
+  with one login per camera kept open; the camera going offline and coming back.
+- **Snapshots** for notifications.
 
-Not yet: doorbell presses, motion and person events, talk-back, PTZ, battery cameras (they have
-no RTSP stream).
+Not yet: chime mute, PTZ, battery cameras (they have no RTSP stream). Talk-back comes from Jarvis
+itself over the stream (doorbells offer it to the Guest user).
+
+Install it on an always-on node (the agent on the Jarvis server's machine is a good one): events
+only arrive while that node runs. The doorbell keeps ringing its own chime regardless.
 
 ## Setup
 
