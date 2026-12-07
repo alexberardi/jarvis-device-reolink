@@ -291,7 +291,13 @@ Battery-powered Reolink cameras have no RTSP stream, so they have no live view h
         addr, ch = where
         async with _Session(addr, user, password) as h:
             url = await h.get_rtsp_stream_source(ch, "main")
-        return LiveStream(url) if url else None
+            sub = await h.get_rtsp_stream_source(ch, "sub") if url else None
+        if not url:
+            return None
+        try:  # sub_url is SDK 0.23.0: the low-resolution stream Jarvis can watch continuously
+            return LiveStream(url, sub_url=sub or None)
+        except TypeError:  # an older SDK
+            return LiveStream(url)
 
     def camera_capabilities(self, device: DiscoveredDevice) -> Any:
         # Read at scan time, while logged in; a device from elsewhere gets the plain camera.

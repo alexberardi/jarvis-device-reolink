@@ -70,8 +70,8 @@ class FakeHost:
         return b"\xff\xd8" + self.addr.encode()
 
     async def get_rtsp_stream_source(self, ch, stream=None):
-        assert stream == "main"
-        return f"rtsp://jarvis:pw@{self.addr}:554/h264Preview_{ch + 1:02d}_main"
+        assert stream in ("main", "sub")
+        return f"rtsp://jarvis:pw@{self.addr}:554/h264Preview_{ch + 1:02d}_{stream}"
 
 
 class FakeBaichuan:
@@ -137,6 +137,8 @@ def test_state():
 def test_live_stream_is_the_main_rtsp_stream():
     s = asyncio.run(reo.ReolinkProtocol().get_live_stream(_dev("10.0.0.60#1")))
     assert s.url == "rtsp://jarvis:pw@10.0.0.60:554/h264Preview_02_main"
+    if "sub_url" in reo.LiveStream.__dataclass_fields__:  # SDK 0.23.0
+        assert s.sub_url == "rtsp://jarvis:pw@10.0.0.60:554/h264Preview_02_sub"
     assert asyncio.run(reo.ReolinkProtocol().get_live_stream(_dev(None))) is None
 
 
