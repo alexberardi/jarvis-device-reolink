@@ -1,7 +1,7 @@
 name: "reolink"
 display_name: "Reolink cameras"
 description: "Live view of Reolink cameras and doorbells on your network, in the Jarvis app. Talks to the cameras directly over your LAN (no Reolink cloud)."
-version: "0.1.0"
+version: "0.2.0"
 min_jarvis_version: "0.9.0"
 license: Apache-2.0
 author:
